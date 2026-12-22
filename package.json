@@ -1,0 +1,45 @@
+{
+  "name": "Keitje",
+  "author": "mrtruebeliever",
+  "version": "1.0.1",
+  "license": "MIT",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Keitje",
+    "uuid": "a422f100-ee35-4957-b835-2b57052dc87c",
+    "sdkVersion": "3",
+    "enableMultiJS": false,
+    "manifestVersion": 2,
+    "usesPermissions": [
+      {"name": "Health", "reason": "Your steps of today earn stars for Keitje", "required": false}
+    ],
+    "capabilities": [
+      "health"
+    ],
+    "targetPlatforms": [
+      "emery",
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "resources": {
+      "media": [
+        {"type": "bitmap", "name": "IMAGE_MENU_ICON", "file": "images/menu_icon.png", "menuIcon": true},
+        {"type": "bitmap", "name": "BG_ROOM", "file": "images/bg_room.png"},
+        {"type": "bitmap", "name": "BG_KITCHEN", "file": "images/bg_kitchen.png"},
+        {"type": "bitmap", "name": "BG_STAGE", "file": "images/bg_stage.png"},
+        {"type": "bitmap", "name": "BG_DISCO", "file": "images/bg_disco.png"},
+        {"type": "bitmap", "name": "BG_GARDEN", "file": "images/bg_garden.png"},
+        {"type": "bitmap", "name": "BG_BATH", "file": "images/bg_bath.png"},
+        {"type": "bitmap", "name": "FOODS", "file": "images/foods.png"},
+        {"type": "bitmap", "name": "HATS", "file": "images/hats.png"},
+        {"type": "bitmap", "name": "ICONS", "file": "images/icons.png"}
+      ]
+    }
+  }
+}
