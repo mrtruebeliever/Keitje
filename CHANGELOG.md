@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0
+
+- How Keitje is doing (hungry, sleeping, happy...) is shown under the name in the app menu.
+
 ## 1.0.1
 
 - Star button with a ring that fills up until Keitje grows, and an overview of

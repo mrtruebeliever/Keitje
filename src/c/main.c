@@ -95,14 +95,67 @@ static void save_load(void) {
 
 void need_add(int16_t *need, int v) { *need = clamp(*need + v, 0, 1000); }
 
-bool is_bedtime(void) {
+static bool bedtime_at(time_t t) {
   if (!g_save.bed) return false;
-  time_t t = time(NULL);
   // whoever hatches an egg in the evening can still play with him
   int32_t age = (int32_t)t - (int32_t)g_save.born;
   if (age >= 0 && age < 3 * 3600) return false;
   int h = localtime(&t)->tm_hour;
   return h >= g_save.bed || h < 6;
+}
+bool is_bedtime(void) { return bedtime_at(time(NULL)); }
+
+// ---------------------------------------------------------------------------
+// The line under his name in the app menu. He gets hungry and sleepy while the game is
+// closed, so the coming days are worked out when it closes: one slice for each change.
+// ---------------------------------------------------------------------------
+enum { D_SLEEPS, D_TIRED, D_FOOD, D_PLAY, D_MOVE, D_BATH, D_HAPPY, D_MISS, D_EGG, D_COUNT };
+static const char *const DOING[][D_COUNT] = {
+  {"Sleeping", "Sleepy", "Hungry", "Wants to play", "Wants to move", "Wants a bath", "Happy", "Misses you", "Ready to hatch"},
+  {"Slaapt", "Moe", "Heeft honger", "Wil spelen", "Wil bewegen", "Wil in bad", "Blij", "Mist je", "Wil uitkomen"},
+  {"Dort", "Fatigué", "A faim", "Veut jouer", "Veut bouger", "Veut un bain", "Content", "Tu lui manques", "Prêt à éclore"},
+  {"Schläft", "Müde", "Hat Hunger", "Will spielen", "Will toben", "Will baden", "Glücklich", "Vermisst dich", "Will schlüpfen"},
+  {"Duerme", "Tiene sueño", "Tiene hambre", "Quiere jugar", "Quiere moverse", "Quiere un baño", "Contento", "Te echa de menos", "Va a nacer"},
+};
+
+// What you would find if you opened the game at this moment (see lowest_need and home_enter).
+static int doing_at(time_t now, int minutes) {
+  if (!g_save.hatched) return D_EGG;
+  Save keep = g_save;
+  needs_pass(minutes);
+  bool bed = bedtime_at(now + minutes * 60);
+  int what = D_HAPPY, lo = 450;
+  if (g_save.sleeping && (bed || g_save.energy <= 850)) what = D_SLEEPS;
+  else if (bed || g_save.energy < 300) what = D_TIRED;
+  else {
+    const int16_t v[] = {g_save.food, g_save.fun, g_save.move, g_save.clean};
+    for (int i = 0; i < 4; i++) if (v[i] < lo) { lo = v[i]; what = D_FOOD + i; }
+  }
+  g_save = keep;
+  return what;
+}
+
+static void glance_add(AppGlanceReloadSession *session, int what, time_t until) {
+  const char *l = i18n_get_system_locale();
+  int i = !strncmp(l, "nl", 2) ? 1 : !strncmp(l, "fr", 2) ? 2 : !strncmp(l, "de", 2) ? 3 : !strncmp(l, "es", 2) ? 4 : 0;
+  AppGlanceResult r = app_glance_add_slice(session, (AppGlanceSlice){
+    .layout = {.icon = APP_GLANCE_SLICE_DEFAULT_ICON, .subtitle_template_string = DOING[i][what]}, .expiration_time = until});
+  if (r != APP_GLANCE_RESULT_SUCCESS) APP_LOG(APP_LOG_LEVEL_ERROR, "glance: %d", (int)r);
+}
+static void glance_cb(AppGlanceReloadSession *session, size_t limit, void *ctx) {
+  const int STEP = 15, DAYS = 2;
+  time_t now = time(NULL);
+  int what = doing_at(now, 0);
+  if (what == D_EGG) { if (limit) glance_add(session, what, APP_GLANCE_SLICE_NO_EXPIRATION); return; }
+  for (int m = STEP; limit > 1; m += STEP) {     // the last slice is for "Misses you"
+    int next = m >= DAYS * 1440 ? D_MISS : doing_at(now, m);
+    if (next == what) continue;
+    glance_add(session, what, now + m * 60);
+    limit--;
+    what = next;
+    if (what == D_MISS) break;
+  }
+  if (limit) glance_add(session, D_MISS, APP_GLANCE_SLICE_NO_EXPIRATION);
 }
 
 // ---------------------------------------------------------------------------
@@ -576,6 +629,7 @@ static void deinit(void) {
   app_focus_service_unsubscribe();
   accel_data_service_unsubscribe();
   save_store();
+  app_glance_reload(glance_cb, NULL);
   bmp_free(&g_bg);
   bmp_free(&g_foods);
   bmp_free(&g_icons);

@@ -37,6 +37,7 @@ FEATURES
 • Settings in English, Nederlands, Français, Deutsch and Español.
 • Made for the Pebble Time 2; also runs on the Pebble Round 2, without sound.
 • Works offline, no phone app or account needed; your steps stay on the watch.
+• How Keitje is doing (hungry, sleeping, happy...) is shown under the name in the app menu.
 
 **Category:** Games
 **Icons:** store/icon-80.png, store/icon-144.png
