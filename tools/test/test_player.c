@@ -21,13 +21,19 @@ bool speaker_stream_open(SpeakerPcmFormat f, uint8_t v) {
   if (open_) { lost++; return false; }
   open_ = true; opens++; stream = fifo = 0; q_in = q_out = 0; next_bh = now + 32; return true;
 }
+static void busy(int ms);
 uint32_t speaker_stream_write(const void *d, uint32_t bytes) {
+  if (rand() % 3 == 0) busy(1);    // making sound takes time too
   int n = bytes / 2;
   if (n > 4096 - stream) { n = 4096 - stream; lost++; }
   memcpy(q + q_in, d, n * 2); q_in += n; stream += n;
   return n * 2;
 }
-static bool inside(void) { return synth_busy(&s_synth); }
+// Would silence here be heard? Not in a rest, or when the first of the sound is yet to come.
+static bool inside(void) {
+  for (int i = q_in > 16 ? q_in - 16 : 0; i < q_in; i++) if (abs(q[i]) > 100 && synth_busy(&s_synth)) return true;
+  return false;
+}
 static void bottom_half(void) {
   // the interrupt: one period out of the fifo
   int n = fifo < 512 ? fifo : 512;
