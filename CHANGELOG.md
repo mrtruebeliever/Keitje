@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.3
+
+- A new icon in the app menu that also looks right in the Dark Mode of the watch.
+
 ## 1.1.2
 
 - The lamp gives one star a night, not one for every press.
