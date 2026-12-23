@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- The sounds no longer click: Keitje now makes them himself instead of leaving the notes to the watch.
+- Two sounds can be heard at once; before, the second one was often left out.
+
 ## 1.1.0
 
 - How Keitje is doing (hungry, sleeping, happy...) is shown under the name in the app menu.

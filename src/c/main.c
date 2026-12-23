@@ -441,6 +441,7 @@ static void touch_debug_draw(GContext *ctx) {
 
 static void layer_update(Layer *layer, GContext *ctx) {
   const Scene *s = SCENES[s_scene];
+  snd_poll();
 #ifdef KEITJE_PERF
   static uint32_t sum;
   static int frames;
@@ -454,6 +455,7 @@ static void layer_update(Layer *layer, GContext *ctx) {
   if (counter) icon(IC_STAR, CX - 24, H * 9 / 100 + 2, 256 + abs(sin_s(g_t * 3000, 30)), NONE);
   if (s_iris) iris_draw();
   gfx_end(ctx);
+  snd_poll();
 #ifdef KEITJE_PERF
   sum += now_ms() - t0;
   if (++frames == 100) {
@@ -472,6 +474,7 @@ static void layer_update(Layer *layer, GContext *ctx) {
 
 static void tick(void *ctx) {
   s_timer = NULL;
+  snd_poll();
   s_idle++;
   static int minute;
   if (++minute >= 60000 / TICK_MS) {
@@ -624,7 +627,7 @@ static void init(void) {
 
 static void deinit(void) {
   if (s_timer) app_timer_cancel(s_timer);
-  snd_stop();
+  snd_end();
   touch_service_unsubscribe();
   app_focus_service_unsubscribe();
   accel_data_service_unsubscribe();

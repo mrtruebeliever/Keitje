@@ -1,4 +1,5 @@
 #include "snd.h"
+#include "synth.h"
 
 // Pitches stay at A4 (69) and up: a watch speaker barely moves air below
 // about 400 Hz. KEITJE_MUTE=1 pebble build makes a build that never touches
@@ -74,20 +75,139 @@ static const Def DEFS[S_COUNT] = {
   [S_LULLABY] = D(LULLABY), [S_WAKE] = D(WAKE), [S_TICK] = D(TICK), [S_GROW] = D(GROW),
 };
 
+// ---------------------------------------------------------------------------
+// One stream of samples, made by synth.c. It stays open for a while after a sound,
+// because a Time 2 switches its amplifier off with a faint tick each time one ends.
+//
+// What the firmware does with it, every 32 ms: it takes all there is, up to 128 ms, and
+// when it finds nothing it adds 32 ms of silence, even if it still has sound in hand. So
+// during a sound at least 65 ms must be waiting; what we make beyond that is
+// for slow frames. More of it would only make a tap sound later.
+// ---------------------------------------------------------------------------
+enum { G_FX, G_SING, G_DANCE };
+#define LEAD_MS 120
+#define LEAD_DANCE_MS 200       // the tune is known beforehand
+#define IDLE_MS (-32)           // after a silence the firmware may have nothing left, and be about to add some
+#define REST_MS 1500
+#define BLOCK_MS 8
+#define BLOCK (SYNTH_RATE * BLOCK_MS / 1000)
+
+static Synth s_synth;
+static bool s_open;
+static AppTimer *s_pump;
+static uint32_t s_t0;           // when the stream began, by the clock
+static uint32_t s_made;         // ms made since then
+static uint32_t s_heard;        // when there was last something to play
+static int s_lead;
+static uint8_t s_vol;
+
+static uint32_t now_ms(void) {
+  time_t s;
+  uint16_t ms;
+  time_ms(&s, &ms);
+  return (uint32_t)s * 1000 + ms;
+}
+
+static void closed(void) {
+  if (s_pump) app_timer_cancel(s_pump);
+  s_pump = NULL;
+  s_open = false;
+}
+
+// How many ms of sound are waiting.
+static int ahead(void) {
+  int32_t a = (int32_t)(s_made - (now_ms() - s_t0));
+  if (s_made && (a < IDLE_MS || a > 1000)) {   // silence came in between, or the clock was set
+    a = IDLE_MS;
+    s_t0 = now_ms() + a - s_made;
+  }
+  return a;
+}
+
+// Makes sound until `lead` ms are waiting, and at least `least` blocks.
+static void make(int lead, int least) {
+  static int16_t out[BLOCK];
+  for (int a = ahead(); synth_busy(&s_synth) && (a < lead || least > 0); a += BLOCK_MS, least--) {
+    synth_render(&s_synth, out, BLOCK);
+    s_made += BLOCK_MS;
+    s_heard = now_ms();
+    speaker_stream_write(out, sizeof(out));    // there is room for 256 ms
+  }
+}
+
+static void pump(void *ctx) {
+  s_pump = NULL;
+  snd_poll();
+}
+
+// Returns false when there must be no sound.
+static bool wake_up(void) {
+  if (!enabled()) return false;
+  if (s_open && speaker_get_status() != SpeakerStatusPlaying) closed();
+  if (s_open) {
+    if (vol(84) != s_vol) speaker_set_volume(s_vol = vol(84));
+    return true;
+  }
+  if (!speaker_stream_open(SpeakerPcmFormat_16kHz_16bit, s_vol = vol(84))) return false;
+  synth_init(&s_synth);
+  s_open = true;
+  s_t0 = s_heard = now_ms();
+  s_made = 0;
+  s_lead = LEAD_MS;
+  return true;
+}
+
+void snd_poll(void) {
+  if (!s_open) return;
+  if (speaker_get_status() == SpeakerStatusIdle) {   // something more important took the speaker
+    closed();
+    return;
+  }
+  make(s_lead, 0);
+  if (!synth_busy(&s_synth)) s_lead = LEAD_MS;
+  if (!synth_busy(&s_synth) && now_ms() - s_heard > REST_MS) {
+    speaker_stop();             // only silence is left
+    closed();
+    return;
+  }
+  if (!s_pump) s_pump = app_timer_register(15, pump, NULL);
+}
+
+static void play(int group, const SpeakerNote *n, int count, int gain) {
+  synth_play(&s_synth, group, n, count, gain);
+}
+
 void sfx(Sfx s) {
-  if (enabled()) speaker_play_notes(DEFS[s].n, DEFS[s].c, vol(80));
+  if (!wake_up()) return;
+  // two at a time is enough: the oldest makes room
+  Voice *old = NULL;
+  int n = 0;
+  for (int i = 0; i < SYNTH_VOICES; i++) {
+    Voice *v = &s_synth.v[i];
+    if (!v->notes || v->group != G_FX || v->dying) continue;
+    if (v->notes == DEFS[s].n) { v->dying = true; continue; }   // the same again: start over
+    n++;
+    if (!old || v->age < old->age) old = v;
+  }
+  if (n > 1) old->dying = true;
+  play(G_FX, DEFS[s].n, DEFS[s].c, 212);
+  snd_poll();
 }
 
 void snd_sing(int midi, int ms) {
-  if (!enabled()) return;
-  static SpeakerNote a[3], b[2];
+  if (!wake_up()) return;
+  static SpeakerNote note[2][5];  // the previous one may still be fading
+  static int turn;
+  SpeakerNote *a = note[turn ^= 1], *b = a + 3;
+  synth_hush(&s_synth, G_SING);
   a[0] = (SpeakerNote){midi, TR, ms * 6 / 10, 100, 0};
   a[1] = (SpeakerNote){midi, TR, ms * 25 / 100, 60, 0};
   a[2] = (SpeakerNote){midi, TR, ms * 15 / 100, 25, 0};
   b[0] = (SpeakerNote){midi + 12, SI, ms / 2, 45, 0};
   b[1] = (SpeakerNote){midi + 12, SI, ms / 2, 15, 0};
-  static const SpeakerTrack t[] = {{a, 3, NULL}, {b, 2, NULL}};
-  speaker_play_tracks(t, 2, vol(85));
+  play(G_SING, a, 3, 236);
+  play(G_SING, b, 2, 236);
+  snd_poll();
 }
 
 // ---------------------------------------------------------------------------
@@ -96,14 +216,18 @@ void snd_sing(int midi, int ms) {
 // ---------------------------------------------------------------------------
 #define MAX_STEPS 128
 
-bool snd_dance(int step_ms, int bars) {
+int snd_dance(int step_ms, int bars) {
   static const uint8_t LEAD[2][32] = {
     {81, 0, 84, 81, 88, 0, 84, 0, 81, 0, 84, 81, 89, 0, 84, 0, 79, 0, 84, 79, 88, 0, 84, 0, 79, 0, 83, 79, 86, 88, 86, 83},
     {93, 0, 91, 88, 0, 88, 91, 0, 93, 0, 91, 89, 0, 84, 89, 0, 91, 0, 88, 84, 0, 84, 88, 0, 91, 0, 86, 83, 86, 0, 88, 0},
   };
   static const uint8_t BASS[4] = {69, 77, 72, 79};
   static SpeakerNote lead[MAX_STEPS], bass[MAX_STEPS], hat[MAX_STEPS * 2];
-  if (!enabled()) return false;
+  if (!enabled()) return 0;
+  // A fresh stream, because then it is known when the first note is heard.
+  if (s_open) speaker_stop();
+  closed();
+  if (!wake_up()) return 0;
   int n = bars * 8;
   if (n > MAX_STEPS) n = MAX_STEPS;
   int h = 0;
@@ -115,17 +239,24 @@ bool snd_dance(int step_ms, int bars) {
     hat[h++] = (SpeakerNote){i & 1 ? 108 : 0, SQ, 14, i & 1 ? 40 : 0, 0};
     hat[h++] = (SpeakerNote){0, SQ, step_ms - 14, 0, 0};
   }
-  static SpeakerTrack t[3];
-  t[0] = (SpeakerTrack){lead, n, NULL};
-  t[1] = (SpeakerTrack){bass, n, NULL};
-  t[2] = (SpeakerTrack){hat, h, NULL};
-  return speaker_play_tracks(t, 3, vol(75));
+  play(G_DANCE, lead, n, 166);
+  play(G_DANCE, bass, n, 166);
+  play(G_DANCE, hat, h, 166);
+  s_lead = LEAD_DANCE_MS;
+  snd_poll();
+  return 32;                   // the game was tuned to the firmware's own notes, which start this much sooner
 }
 
 void snd_stop(void) {
-#ifndef KEITJE_MUTE
-  speaker_stop();
-#endif
+  synth_hush(&s_synth, -1);
+  s_lead = LEAD_MS;
+  // the end of the fade must be on its way before a new picture is loaded
+  if (s_open) make(0, 1);
+}
+
+void snd_end(void) {
+  if (s_open) speaker_stop();
+  closed();
 }
 
 void buzz(int ms) {

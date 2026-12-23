@@ -11,6 +11,8 @@ extern bool g_vibes;
 
 void sfx(Sfx s);
 void snd_sing(int midi, int ms);          // one sung note
-bool snd_dance(int step_ms, int bars);    // starts the disco tune
-void snd_stop(void);
+int snd_dance(int step_ms, int bars);     // starts the disco tune, in this many ms
+void snd_poll(void);                      // once a frame: keeps the sound going
+void snd_stop(void);                      // a quick fade
+void snd_end(void);                       // the game closes
 void buzz(int ms);

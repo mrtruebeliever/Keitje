@@ -406,7 +406,7 @@ static int dance_ms(void) {
   time_t s;
   uint16_t ms;
   time_ms(&s, &ms);
-  return (int)(s - d_t0) * 1000 + ms - d_t0ms;
+  return clamp((int)(s - d_t0) * 1000 + ms - d_t0ms, 0, 1 << 30);   // the tune starts a little later
 }
 static int beat_ms(const Beat *b) { return b->step * LEVELS[d_level].step_ms_5 * 5; }
 
@@ -459,7 +459,7 @@ static void dance_tick(void) {
   if (!d_playing) {
     if (g_t < 8) return;
     time_ms(&d_t0, &d_t0ms);
-    snd_dance(l->step_ms_5 * 5, l->bars);
+    d_t0ms += snd_dance(l->step_ms_5 * 5, l->bars);
     d_playing = true;
   }
   int now = dance_ms(), step = l->step_ms_5 * 5;
