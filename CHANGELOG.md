@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2
+
+- The lamp gives one star a night, not one for every press.
+- Jumping for real keeps the game awake.
+- The settings fit on the screen in Spanish.
+
 ## 1.1.1
 
 - The sounds no longer click: Keitje now makes them himself instead of leaving the notes to the watch.

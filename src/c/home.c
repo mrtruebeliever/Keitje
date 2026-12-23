@@ -190,7 +190,11 @@ static void activate(int i) {
       g_save.sleeping = 1;
       s_target = g_pet.x;
       sfx(S_LULLABY);
-      if (g_save.energy < 500 || is_bedtime()) give_stars(1, CAT_NONE);
+      uint32_t now = time(NULL);
+      if ((g_save.energy < 500 || is_bedtime()) && abs((int32_t)(now - g_save.lamp)) > 12 * 3600) {   // one star a night
+        g_save.lamp = now;
+        give_stars(1, CAT_NONE);
+      }
     }
     save_store();
     return;
@@ -621,7 +625,7 @@ static const char *const TR[][T_COUNT] = {
   {"Geluid", "Trillen", "Bedtijd", "Nieuw ei", "uit", "aan", "zacht", "normaal", "luid", "zeker?"},
   {"Son", "Vibration", "Dodo", "Nouvel œuf", "non", "oui", "doux", "normal", "fort", "sûr ?"},
   {"Ton", "Vibration", "Schlaf", "Neues Ei", "aus", "an", "leise", "normal", "laut", "sicher?"},
-  {"Sonido", "Vibración", "Dormir", "Huevo nuevo", "no", "sí", "suave", "normal", "alto", "¿seguro?"},
+  {"Sonido", "Vibración", "Dormir", "Huevo nuevo", "no", "sí", "suave", "normal", "alto", "¿sí?"},
 };
 static int s_row;
 static bool s_sure;

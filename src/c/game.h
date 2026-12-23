@@ -26,6 +26,7 @@ typedef struct {
   int16_t food, fun, clean, energy;     // 0..1000
   uint32_t seed, born, last, steps_day;
   int16_t move;                         // since 1.0.1; new fields go at the end
+  uint32_t lamp;                        // since 1.1.2: when the lamp last gave a star
 } Save;
 extern Save g_save;
 void save_store(void);

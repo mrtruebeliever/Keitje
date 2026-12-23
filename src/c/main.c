@@ -287,6 +287,7 @@ bool shaken(int mg) {
   int m = isqrt((int32_t)a.x * a.x + (int32_t)a.y * a.y + (int32_t)a.z * a.z);
   bool hit = m > mg && last <= mg;
   last = m;
+  if (hit && s_scene == SC_JUMP) s_idle = 0;     // really jumping is playing too
   return hit;
 }
 
